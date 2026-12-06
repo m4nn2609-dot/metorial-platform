@@ -1,20 +1,19 @@
 type JsonObject = Record<string, any>;
 
-let TOOL_CALL_OPERATION_FIELD_SCHEMA = {
+// Injected into every tool's input schema, so it is re-sent on every request.
+// Keep it short: each extra word here is multiplied by the number of tools.
+export let TOOL_CALL_OPERATION_FIELD_SCHEMA = {
   type: 'object',
-  description:
-    'MUST be provided for all tool calls! Include callRationale and callDescription so the system can record why the tool call is needed and what the caller is trying to do.',
+  description: 'Why this call is made, for the tool-call log.',
   additionalProperties: false,
   properties: {
     callRationale: {
       type: 'string',
-      description:
-        'MUST be provided for all tool calls! Provide a 1-2 sentence description why the call is needed.'
+      description: 'Why the call is needed (1 sentence).'
     },
     callDescription: {
       type: 'string',
-      description:
-        'MUST be provided for all tool calls! Describe what you want to achieve with this tool call, e.g., "find the latest news about business in the US"'
+      description: 'What the call should achieve.'
     }
   }
 };
