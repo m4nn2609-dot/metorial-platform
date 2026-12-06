@@ -1,0 +1,12 @@
+**
+!dist/
+!dist/**/*.js
+!dist/regex-engine/
+!dist/regex-engine/re2.js
+!dist/regex-engine/re2.wasm
+!dist/regex-engine/LICENSE
+!deploy/package.json
+!deploy/RE2-LICENSE
+!test/
+!test/fixtures/
+!test/fixtures/isolation-probe.mjs

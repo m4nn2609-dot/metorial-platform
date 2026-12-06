@@ -1,0 +1,23 @@
+enum ScriptAstCacheFormat {
+  ast
+  bundle
+}
+
+model ScriptAstCache {
+  oid BigInt @id @default(autoincrement())
+
+  format     ScriptAstCacheFormat
+  sourceHash String
+  astVersion Int
+  ast        Bytes
+  astBytes   Int
+
+  lastUsedAt DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  snippetOid BigInt        @unique
+  snippet    ScriptSnippet @relation(fields: [snippetOid], references: [oid], onDelete: Cascade)
+
+  @@index([lastUsedAt])
+}

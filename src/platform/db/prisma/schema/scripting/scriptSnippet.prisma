@@ -1,0 +1,50 @@
+enum ScriptSnippetStatus {
+  active
+  archived
+}
+
+model ScriptSnippet {
+  oid BigInt @id @default(autoincrement())
+  id  String @unique
+
+  status ScriptSnippetStatus @default(active)
+
+  name        String?
+  description String?
+
+  runtime        String @default("default")
+  runtimeVersion String @default("1")
+
+  entry String
+
+  /// [ScriptSnippetFiles]
+  files Json
+
+  sourceHash  String
+  sourceBytes Int
+  revision    Int    @default(1)
+
+  /// [ScriptSnippetMetadata]
+  metadata Json?
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+  archivedAt DateTime?
+
+  organizationOid BigInt?
+  organization    Organization? @relation(fields: [organizationOid], references: [oid], onDelete: Cascade)
+
+  instanceOid BigInt?
+  instance    Instance? @relation(fields: [instanceOid], references: [oid], onDelete: Cascade)
+
+  astCache         ScriptAstCache?
+  usageBuckets     ScriptUsageBucket[]
+  errorSamples     ScriptErrorSample[]
+  errorOccurrences ScriptErrorBucketOccurrence[]
+
+  @@index([organizationOid, status])
+  @@index([organizationOid, runtime, status])
+  @@index([instanceOid, status])
+  @@index([runtime, runtimeVersion, status])
+  @@index([status, oid])
+}
