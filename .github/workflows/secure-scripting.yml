@@ -26,6 +26,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      # Bun validates the workspace graph even for a filtered install.
+      - name: Checkout submodule workspaces
+        working-directory: .
+        run: git submodule update --init --depth 1 -- src/products/outpost/implementation clients/metorial-node
       - uses: actions/setup-node@v4
         with:
           node-version: '22.23.5'
