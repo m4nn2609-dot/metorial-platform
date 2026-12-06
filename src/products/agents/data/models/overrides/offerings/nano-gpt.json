@@ -531,6 +531,13 @@
     "by": "agent",
     "at": "2026-12-05"
   },
+  "astorias/kimi-k3.1-pro-uncensored:non-zdr": {
+    "decision": "exclude",
+    "category": "fine-tune",
+    "reason": "Astorias' non-zero-retention serving of its uncensored/abliterated Kimi K3.1 Pro build, tuned to remove refusals from Moonshot's open weights (vendor listing and Brutal AI guide: 'abliterated Kimi' based on Kimi K3.1 Pro); a weight-modified fine-tune, not the moonshot/kimi-k3.1-pro checkpoint, and the index has no entry for the variant.",
+    "by": "agent",
+    "at": "2026-12-06"
+  },
   "baidu/ernie-light-dt-1.0-intl": {
     "decision": "defer",
     "until": "2026-12-12",
@@ -1316,6 +1323,13 @@
     "by": "agent",
     "at": "2026-11-12"
   },
+  "orca/orcacyber-ergo-1.0": {
+    "decision": "exclude",
+    "category": "fine-tune",
+    "reason": "OrcaRouter's OrcaCyber post-trained build of Amazon Ergo 1.0: abliterated/uncensored weights repurposed for security research. A third-party post-trained derivative, not the amazon/ergo-1.0 catalog model.",
+    "by": "agent",
+    "at": "2026-12-06"
+  },
   "orca/orcacyber-flash-1.0": {
     "decision": "exclude",
     "category": "fine-tune",
@@ -1505,6 +1519,13 @@
     "by": "agent",
     "at": "2026-11-12"
   },
+  "qwen/qwen3.8-27b": {
+    "decision": "link",
+    "model": "alibaba/qwen3.8-27b",
+    "reason": "Offering matches Qwen/Qwen3.8-27B (27B dense, 262K native context, YaRN-extendable to 1M which explains the listed 1M context). Link is correct; NanoGPT is a discount aggregator, so its $0.0234 input is far below the $0.34 median.",
+    "by": "agent",
+    "at": "2026-12-06"
+  },
   "qwen/qwen3.8-27b-antislop": {
     "decision": "exclude",
     "category": "fine-tune",
@@ -1602,6 +1623,13 @@
     "reason": "The :thinking suffix is thinking-mode serving of huihui-ai's abliterated Qwen3.8-27B (per NanoGPT's own page); a thinking mode of a weight-edited derivative is still not alibaba/qwen3.8-27b itself.",
     "by": "agent",
     "at": "2026-11-12"
+  },
+  "qwen/qwen3.8-27b:thinking": {
+    "decision": "link",
+    "model": "alibaba/qwen3.8-27b",
+    "reason": "Same Qwen3.8 27B checkpoint with thinking mode enabled by default (per Qwen's card and Modal docs). A 'thinking' serving of a model is still that model; the low price is NanoGPT's aggregator pricing.",
+    "by": "agent",
+    "at": "2026-12-06"
   },
   "qwen/qwen4-35b-a3b": {
     "decision": "defer",

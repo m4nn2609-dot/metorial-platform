@@ -1,0 +1,94 @@
+name: Secure scripting
+
+on:
+  pull_request:
+    paths:
+      - 'src/platform/packages/secure-scripting/**'
+      - '.github/workflows/secure-scripting.yml'
+      - 'bun.lock'
+  push:
+    branches: [dev]
+    paths:
+      - 'src/platform/packages/secure-scripting/**'
+      - '.github/workflows/secure-scripting.yml'
+      - 'bun.lock'
+  workflow_dispatch:
+  schedule:
+    - cron: '20 2 * * 2'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/platform/packages/secure-scripting
+
+    steps:
+      - uses: actions/checkout@v4
+      # Bun validates the workspace graph even for a filtered install.
+      - name: Checkout submodule workspaces
+        working-directory: .
+        run: git submodule update --init --depth 1 -- src/products/outpost/implementation clients/metorial-node
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Install package dependencies
+        working-directory: .
+        run: bun install --filter @metorial/secure-scripting --frozen-lockfile --ignore-scripts
+      - name: Audit production dependencies
+        run: |
+          audit_dir=$(mktemp -d "$RUNNER_TEMP/secure-script-audit.XXXXXX")
+          node -e 'let {name, version, dependencies} = require("./package.json"); console.log(JSON.stringify({name, version, dependencies}));' > "$audit_dir/package.json"
+          npm --prefix "$audit_dir" install --package-lock-only --ignore-scripts --no-audit
+          npm --prefix "$audit_dir" audit --omit=dev --audit-level=moderate
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run coverage
+      - run: bun run coverage:modules
+      - run: bun run test:mutations
+      - run: bun run build
+      - name: Build constrained test images
+        run: |
+          bun run build
+          docker build --target release -f deploy/Dockerfile -t metorial-secure-script:ci .
+          docker build --target probe -f deploy/Dockerfile -t metorial-secure-script-probe:ci .
+      - name: Node and Docker
+        env:
+          SECURE_SCRIPT_WORKER_IMAGE: metorial-secure-script:ci
+          SECURE_SCRIPT_PROBE_IMAGE: metorial-secure-script-probe:ci
+        run: bun run test
+      - name: Bun and Docker
+        env:
+          SECURE_SCRIPT_WORKER_IMAGE: metorial-secure-script:ci
+          SECURE_SCRIPT_PROBE_IMAGE: metorial-secure-script-probe:ci
+        run: bun run test:bun
+      - name: Coverage with the Docker isolation paths
+        env:
+          SECURE_SCRIPT_WORKER_IMAGE: metorial-secure-script:ci
+          SECURE_SCRIPT_PROBE_IMAGE: metorial-secure-script-probe:ci
+        run: bun run coverage:all
+      - name: UTC behavior in a different timezone
+        env:
+          TZ: Pacific/Auckland
+          LC_ALL: C
+        run: node --max-old-space-size=256 --test --test-timeout=15000 test/stdlib-conformance.test.mjs
+      - name: Extended deterministic fuzzing
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          SECURE_SCRIPTING_FUZZ_CASES: 25000
+        run: timeout 360s node --max-old-space-size=256 --test --test-concurrency=2 --test-timeout=90000 test/conformance-properties.test.mjs test/language-extensions-fuzz.test.mjs test/fuzz.test.mjs test/runtime.test.mjs test/regex.test.mjs test/extensions-fuzz.test.mjs test/modules-fuzz.test.mjs test/data-imports-fuzz.test.mjs
+      - name: Scheduled and release subsystem coverage gate
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: bun run coverage:subsystems
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: secure-scripting-coverage
+          path: |
+            src/platform/packages/secure-scripting/coverage/coverage-summary.json
+            src/platform/packages/secure-scripting/coverage/modules/coverage-summary.json
+            src/platform/packages/secure-scripting/coverage/all/coverage-summary.json

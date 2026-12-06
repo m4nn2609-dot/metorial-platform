@@ -246,6 +246,11 @@ export class OAuthUtils {
 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        await assertUrlAllowedByEgressPolicy({
+          url: tokenEndpoint,
+          egressPolicy: egress.egressPolicy
+        });
+
         let response = await axios.post<TokenResponse>(tokenEndpoint, body.toString(), {
           headers,
           maxRedirects: 5,
@@ -415,6 +420,7 @@ export class OAuthUtils {
             },
             maxRedirects: 5,
             timeout: 5000,
+            // A registration is shared by every instance of the server, so no instance policy applies
             ...getAxiosEgressOptions(registrationEndpoint, createEgressContext({ tenant }))
           }
         );

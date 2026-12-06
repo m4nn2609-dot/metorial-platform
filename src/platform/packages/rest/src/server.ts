@@ -26,7 +26,7 @@ import {
 } from './controller';
 import { introspectVersion, introspectVersionList } from './introspect';
 import { parseBody } from './parseBody';
-import { RateLimiter } from './ratelimit';
+import type { RestRateLimiter } from './ratelimit';
 import { isSensitiveLogField, redactSensitiveFields, redactSensitiveUrl } from './redact';
 import { Authenticator, RequestFlags } from './types';
 
@@ -128,7 +128,7 @@ let getUrlForLogging = (url: URL, routePath: string, confidential: boolean) => {
 export class RestServerBuilder<AuthInfo, ApiVersion extends string> {
   #authenticate?: Authenticator<AuthInfo>;
   #checkCors?: (i: { origin: string; auth: AuthInfo }) => boolean;
-  #rateLimiter?: RateLimiter<AuthInfo>;
+  #rateLimiter?: RestRateLimiter<AuthInfo>;
   #customHandlers: CustomHandler<AuthInfo, ApiVersion>[] = [];
   #getPresenterContext?: (auth: AuthInfo & { apiVersion: ApiVersion }) => PresenterContext;
   #logger?: RestRequestLogger<AuthInfo, ApiVersion>;
@@ -145,7 +145,7 @@ export class RestServerBuilder<AuthInfo, ApiVersion extends string> {
     return this;
   }
 
-  rateLimiter(rateLimiter: RateLimiter<AuthInfo>) {
+  rateLimiter(rateLimiter: RestRateLimiter<AuthInfo>) {
     this.#rateLimiter = rateLimiter;
     return this;
   }
@@ -186,7 +186,7 @@ export class RestServer<AuthInfo, ApiVersion extends string> {
   private constructor(
     private authenticate: Authenticator<AuthInfo>,
     private checkCors: (i: { origin: string; auth: AuthInfo }) => boolean,
-    private rateLimiter: RateLimiter<AuthInfo>,
+    private rateLimiter: RestRateLimiter<AuthInfo>,
     private customHandlers: CustomHandler<AuthInfo, ApiVersion>[],
     private getPresenterContext?: (
       auth: AuthInfo & { apiVersion: ApiVersion }
@@ -197,7 +197,7 @@ export class RestServer<AuthInfo, ApiVersion extends string> {
   static $$create$$_internal<AuthInfo, ApiVersion extends string>(
     authenticate: Authenticator<AuthInfo>,
     checkCors: (i: { origin: string; auth: AuthInfo }) => boolean,
-    rateLimiter: RateLimiter<AuthInfo>,
+    rateLimiter: RestRateLimiter<AuthInfo>,
     customHandlers: CustomHandler<AuthInfo, ApiVersion>[],
     getPresenterContext?: (auth: AuthInfo & { apiVersion: ApiVersion }) => PresenterContext,
     logger?: RestRequestLogger<AuthInfo, ApiVersion>

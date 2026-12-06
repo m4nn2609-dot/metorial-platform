@@ -91,6 +91,7 @@ let createToken = (overrides: Record<string, unknown> = {}) => ({
   idToken: null,
   scope: null,
   errors: [],
+  authAttempts: [],
   ...overrides
 });
 
@@ -133,6 +134,7 @@ describe('remoteAuthTokenService', () => {
         status: 400,
         oauthCode: 'invalid_grant',
         isTransient: false,
+        isEgressPolicyBlocked: false,
         retryAfterMs: null
       },
       message: 'OAuth token refresh failed (HTTP 400, OAuth error invalid_grant)'
@@ -172,6 +174,7 @@ describe('remoteAuthTokenService', () => {
         status: 401,
         oauthCode: 'invalid_client',
         isTransient: false,
+        isEgressPolicyBlocked: false,
         retryAfterMs: null
       },
       message: 'OAuth token refresh failed (HTTP 401, OAuth error invalid_client)'
@@ -181,6 +184,71 @@ describe('remoteAuthTokenService', () => {
 
     expect(error.data.code).toBe('invalid_credentials');
     expect(error.data.message).toContain('Configure valid OAuth client credentials');
+  });
+
+  it('keeps the token usable when the egress policy blocks the refresh', async () => {
+    let token = createToken();
+    dbMock.remoteOAuthConnectionAuthToken.findFirstOrThrow.mockResolvedValue(token);
+    dbMock.remoteOAuthConnectionAuthToken.update.mockResolvedValue(token);
+    dbMock.remoteOAuthConnectionAuthTokenError.create.mockResolvedValue({});
+    oauthUtilsMock.refreshAccessToken.mockResolvedValue({
+      ok: false,
+      error: {
+        status: null,
+        oauthCode: null,
+        isTransient: false,
+        isEgressPolicyBlocked: true,
+        retryAfterMs: null
+      },
+      message:
+        "OAuth token refresh failed because the connection's egress policy does not allow the OAuth provider"
+    });
+
+    let error = await useToken().catch(error => error);
+
+    expect(error.data.code).toBe('egress_policy_blocked');
+    expect(error.data.message).toContain('in the egress policy to continue');
+    expect(error.data.message).not.toContain('Re-authenticate');
+    expect(dbMock.remoteOAuthConnectionAuthToken.update).toHaveBeenCalledWith({
+      where: { oid: 4n },
+      data: expect.objectContaining({ errorDisabledAt: null })
+    });
+    expect(addRemoteErrorCheck).not.toHaveBeenCalled();
+    expect(serverEventServiceMock.recordServerAuthConfigEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          errorCode: 'egress_policy_blocked',
+          retryable: true
+        })
+      })
+    );
+  });
+
+  it('refreshes again once the cooldown after a policy denial has passed', async () => {
+    let token = createToken({
+      firstErrorAt: new Date(Date.now() - 120_000),
+      lastErrorAt: new Date(Date.now() - 61_000),
+      errorCount: 1,
+      errors: [
+        {
+          errorCode: 'egress_policy_blocked',
+          errorMessage: 'OAuth token refresh failed because the egress policy blocked it'
+        }
+      ]
+    });
+    dbMock.remoteOAuthConnectionAuthToken.findFirstOrThrow.mockResolvedValue(token);
+    dbMock.remoteOAuthConnectionAuthToken.update.mockResolvedValue(
+      createToken({ expiresAt: new Date(Date.now() + 3_600_000), refreshedAt: new Date() })
+    );
+    oauthUtilsMock.refreshAccessToken.mockResolvedValue({
+      ok: true,
+      response: { access_token: 'new-access-token', token_type: 'Bearer', expires_in: 3600 }
+    });
+
+    let result = await useToken();
+
+    expect(result.didRefresh).toBe(true);
+    expect(oauthUtilsMock.refreshAccessToken).toHaveBeenCalledTimes(1);
   });
 
   it('replays a cached permanent failure without contacting the provider again', async () => {
@@ -273,6 +341,60 @@ describe('remoteAuthTokenService', () => {
         errorDisabledAt: null
       })
     });
+  });
+
+  it('refreshes under the egress policy of the connection instance', async () => {
+    let token = createToken();
+    let egressPolicy = { entries: [{ cidr: '198.51.100.10/32' }] };
+    dbMock.remoteOAuthConnectionAuthToken.findFirstOrThrow.mockResolvedValue(token);
+    dbMock.remoteOAuthConnectionAuthToken.update.mockResolvedValue(token);
+    oauthUtilsMock.refreshAccessToken.mockResolvedValue({
+      ok: true,
+      response: { access_token: 'new-access-token', token_type: 'Bearer' }
+    });
+
+    await remoteAuthTokenService.useAuthToken({
+      tenant,
+      remoteOAuthConnectionAuthTokenOid: 4n,
+      serverAuthConfig: authConfig,
+      serverInstanceConfiguration: { enclaveId: 'enclave_test', egressPolicy } as any
+    });
+
+    expect(oauthUtilsMock.refreshAccessToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        egress: expect.objectContaining({ enclaveId: 'enclave_test', egressPolicy })
+      })
+    );
+  });
+
+  it('falls back to the authorizing instance policy when refreshed outside a connection', async () => {
+    let egressPolicy = { entries: [{ cidr: '198.51.100.10/32' }] };
+    let token = createToken({
+      authAttempts: [
+        {
+          serverOAuthSetup: {
+            serverInstanceConfiguration: { enclaveId: 'enclave_authorized', egressPolicy }
+          }
+        }
+      ]
+    });
+    dbMock.remoteOAuthConnectionAuthToken.findFirstOrThrow.mockResolvedValue(token);
+    dbMock.remoteOAuthConnectionAuthToken.update.mockResolvedValue(token);
+    oauthUtilsMock.refreshAccessToken.mockResolvedValue({
+      ok: true,
+      response: { access_token: 'new-access-token', token_type: 'Bearer' }
+    });
+
+    await remoteAuthTokenService.useAuthToken({
+      tenant,
+      remoteOAuthConnectionAuthTokenOid: 4n
+    });
+
+    expect(oauthUtilsMock.refreshAccessToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        egress: expect.objectContaining({ enclaveId: 'enclave_authorized', egressPolicy })
+      })
+    );
   });
 
   it('serializes concurrent refreshes and reuses the refreshed token', async () => {
