@@ -23,6 +23,7 @@ describe('getOAuthRequestErrorDetails', () => {
       status: 400,
       oauthCode: 'invalid_grant',
       isTransient: false,
+      isEgressPolicyBlocked: false,
       retryAfterMs: null
     });
     expect(JSON.stringify(details)).not.toContain('very-secret-value');
@@ -45,6 +46,35 @@ describe('getOAuthRequestErrorDetails', () => {
 
     expect(details.status).toBe(400);
     expect(details.isTransient).toBe(false);
+  });
+
+  it.each([
+    [
+      'a policy check before sending',
+      new ServiceError(badRequestError({ code: 'egress_policy_blocked', message: 'blocked' }))
+    ],
+    [
+      'a connect-time denial wrapped by axios and follow-redirects',
+      Object.assign(new Error('Redirected request failed'), {
+        cause: Object.assign(new Error('Redirected request failed'), {
+          cause: new ServiceError(
+            badRequestError({ code: 'egress_policy_blocked', message: 'blocked' })
+          )
+        })
+      })
+    ],
+    [
+      'a gateway denial',
+      { response: { status: 403, headers: { 'x-metorial-egress-error': 'denied' } } }
+    ]
+  ])('recognises %s as an egress policy denial', (_name, error) => {
+    expect(getOAuthRequestErrorDetails(error)).toEqual({
+      status: null,
+      oauthCode: null,
+      isTransient: false,
+      isEgressPolicyBlocked: true,
+      retryAfterMs: null
+    });
   });
 
   it('rejects response text disguised as an OAuth error code', () => {
@@ -84,5 +114,17 @@ describe('formatOAuthRequestError', () => {
     expect(
       formatOAuthRequestError('Token refresh failed', { status: null, oauthCode: null })
     ).toBe('Token refresh failed because the OAuth provider could not be reached');
+  });
+
+  it('names the egress policy instead of the provider when blocked', () => {
+    expect(
+      formatOAuthRequestError('Token refresh failed', {
+        status: null,
+        oauthCode: null,
+        isEgressPolicyBlocked: true
+      })
+    ).toBe(
+      "Token refresh failed because the connection's egress policy does not allow the OAuth provider"
+    );
   });
 });

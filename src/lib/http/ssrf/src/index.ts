@@ -14,6 +14,7 @@ let requestBodyHeaders = [
 export type SafeFetchOptions = BunFetchRequestInit & {
   maxRedirects?: number;
   assertUrl?: (url: URL) => Promise<void> | void;
+  assertAddress?: (address: string, url: URL) => Promise<void> | void;
   isIpAllowed?: ((ip: string) => boolean) | false;
   crossOriginRedirectStripHeaders?: string[];
 };
@@ -46,6 +47,7 @@ export let safeFetch = async (input: string, options: SafeFetchOptions = {}) => 
   let {
     maxRedirects: maxRedirectsOption,
     assertUrl,
+    assertAddress,
     isIpAllowed = isPublicIp,
     crossOriginRedirectStripHeaders = [],
     ...initialFetchOptions
@@ -56,9 +58,10 @@ export let safeFetch = async (input: string, options: SafeFetchOptions = {}) => 
   let stripHeaders = [...credentialHeaders, ...crossOriginRedirectStripHeaders];
 
   for (let i = 0; i <= maxRedirects; i++) {
-    let pinnedAddress = isIpAllowed
-      ? await resolveAllowedAddress(currentUrl, isIpAllowed)
-      : undefined;
+    let pinnedAddress =
+      isIpAllowed || assertAddress
+        ? await resolveAllowedAddress(currentUrl, isIpAllowed || (() => true), assertAddress)
+        : undefined;
 
     await assertUrl?.(currentUrl);
 
@@ -137,11 +140,16 @@ let validateUrl = (input: string) => {
 
 let unbracketHostname = (url: URL) => url.hostname.replace(/^\[|\]$/g, '');
 
-let resolveAllowedAddress = async (url: URL, isIpAllowed: (ip: string) => boolean) => {
+let resolveAllowedAddress = async (
+  url: URL,
+  isIpAllowed: (ip: string) => boolean,
+  assertAddress?: SafeFetchOptions['assertAddress']
+) => {
   let hostname = unbracketHostname(url);
 
   if (isIP(hostname)) {
     if (!isIpAllowed(hostname)) throw new SsrfBlockedError();
+    await assertAddress?.(hostname, url);
     return undefined;
   }
 
@@ -151,6 +159,8 @@ let resolveAllowedAddress = async (url: URL, isIpAllowed: (ip: string) => boolea
     if (!isIpAllowed(record.address)) {
       throw new SsrfBlockedError();
     }
+
+    await assertAddress?.(record.address, url);
   }
 
   let preferred = results.find(record => record.family == 4) ?? results[0];

@@ -7,6 +7,7 @@ import type {
   RemoteOAuthConnection,
   RemoteOAuthConnectionAuthToken,
   ServerAuthConfig,
+  ServerInstanceConfiguration,
   Tenant
 } from '@mtsrc/mcp-runtime-db';
 import { db } from '@mtsrc/mcp-runtime-db';
@@ -27,7 +28,13 @@ let refreshLock = createLock({
   redisUrl: env.service.REDIS_URL
 });
 
+// A policy denial says nothing about the token, so it must stay usable once the policy allows
+// the provider again
+let disablesToken = (error: OAuthRequestErrorDetails) =>
+  !error.isTransient && !error.isEgressPolicyBlocked;
+
 let getRefreshFailureCode = (error: OAuthRequestErrorDetails) => {
+  if (error.isEgressPolicyBlocked) return 'egress_policy_blocked';
   if (!error.isTransient) return 'auth_token_refresh_failed';
   if (error.status == 429) return 'rate_limited';
   if (error.status == 408) return 'timeout';
@@ -38,6 +45,9 @@ let isInvalidClientCredentials = (error: OAuthRequestErrorDetails) =>
   error.oauthCode === 'invalid_client' || error.oauthCode === 'unauthorized_client';
 
 let withRecoveryHint = (message: string, error: OAuthRequestErrorDetails) => {
+  if (error.isEgressPolicyBlocked) {
+    return `${message}. Allow the OAuth provider's token endpoint in the egress policy to continue.`;
+  }
   if (error.isTransient) return `${message}. Try again shortly.`;
   if (isInvalidClientCredentials(error)) {
     return `${message}. Configure valid OAuth client credentials and re-authenticate this connection.`;
@@ -53,6 +63,7 @@ let refreshToken = async (d: {
   connection: RemoteOAuthConnection & { config: RemoteOAuthConfig };
   DANGEROUS_secretData: SecretOAuthToken;
   serverConnectionId?: string;
+  serverInstanceConfiguration?: ServerInstanceConfiguration | null;
 }) => {
   // We start with the old token, but we replace this value later
   let token = d.token;
@@ -90,7 +101,10 @@ let refreshToken = async (d: {
     refreshToken: DANGEROUS_secretData.refreshToken,
     config: d.connection.config.config,
     tokenEndpointAuthMethod: DANGEROUS_unencryptedCredentials.tokenEndpointAuthMethod,
-    egress: createEgressContext({ tenant: d.tenant })
+    egress: createEgressContext({
+      tenant: d.tenant,
+      serverInstanceConfiguration: d.serverInstanceConfiguration
+    })
   });
 
   if (!res.ok) {
@@ -105,7 +119,7 @@ let refreshToken = async (d: {
         firstErrorAt: token.firstErrorAt ?? new Date(),
         lastErrorAt: new Date(),
         errorCount: { increment: 1 },
-        errorDisabledAt: res.error.isTransient ? token.errorDisabledAt : new Date()
+        errorDisabledAt: disablesToken(res.error) ? new Date() : token.errorDisabledAt
       }
     });
 
@@ -127,14 +141,14 @@ let refreshToken = async (d: {
           errorCode,
           upstreamStatus: res.error.status,
           upstreamOAuthCode: res.error.oauthCode,
-          retryable: res.error.isTransient,
+          retryable: !disablesToken(res.error),
           replayed: false
         },
         serverConnectionId: d.serverConnectionId
       });
     }
 
-    await addRemoteErrorCheck(d.connection.id);
+    if (!res.error.isEgressPolicyBlocked) await addRemoteErrorCheck(d.connection.id);
 
     throw new ServiceError(
       badRequestError({
@@ -237,13 +251,22 @@ class remoteAuthTokenServiceImpl {
     remoteOAuthConnectionAuthTokenOid: bigint;
     serverAuthConfig?: ServerAuthConfig;
     serverConnectionId?: string;
+    serverInstanceConfiguration?: ServerInstanceConfiguration | null;
   }) {
     let getToken = async () =>
       await db.remoteOAuthConnectionAuthToken.findFirstOrThrow({
         where: { oid: d.remoteOAuthConnectionAuthTokenOid, tenantOid: d.tenant.oid },
         include: {
           connection: { include: { config: true } },
-          errors: { orderBy: { createdAt: 'desc' }, take: 1 }
+          errors: { orderBy: { createdAt: 'desc' }, take: 1 },
+          authAttempts: {
+            where: { status: 'completed' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            include: {
+              serverOAuthSetup: { include: { serverInstanceConfiguration: true } }
+            }
+          }
         }
       });
 
@@ -326,7 +349,11 @@ class remoteAuthTokenServiceImpl {
           tenant: d.tenant,
           DANGEROUS_secretData,
           serverAuthConfig: d.serverAuthConfig,
-          serverConnectionId: d.serverConnectionId
+          serverConnectionId: d.serverConnectionId,
+          // Refreshes outside a connection are held to the policy the token was authorized under
+          serverInstanceConfiguration:
+            d.serverInstanceConfiguration ??
+            token.authAttempts[0]?.serverOAuthSetup?.serverInstanceConfiguration
         });
 
         DANGEROUS_secretData = refreshRes.DANGEROUS_secretData;

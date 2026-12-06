@@ -7,7 +7,7 @@ import {
 } from '../egress/gateway';
 import type { EgressGrantLifetime } from '../egress/grant';
 import { isGatewayEgress } from '../egress/mode';
-import { assertUrlAllowedByEgressPolicy } from '../network/egressPolicy';
+import { assertAddressAllowedByEgressPolicy, getPortForUrl } from '../network/egressPolicy';
 import { checkIp } from './axiosSsrf';
 
 let unsafeSsrfBypass = process.env.SHUTTLE_UNSAFE_SSRF_BYPASS === 'true';
@@ -71,10 +71,13 @@ export let safeFetch = async (input: string, options: SafeFetchOptions) => {
     ...fetchOptions,
     maxRedirects: maxRedirectsOption,
     isIpAllowed: unsafeSsrfBypass ? false : checkIp,
-    assertUrl: url =>
-      assertUrlAllowedByEgressPolicy({
-        url: url.toString(),
-        egressPolicy
-      })
+    assertAddress: egressPolicy
+      ? (address, url) =>
+          assertAddressAllowedByEgressPolicy({
+            address,
+            port: getPortForUrl(url),
+            egressPolicy
+          })
+      : undefined
   });
 };

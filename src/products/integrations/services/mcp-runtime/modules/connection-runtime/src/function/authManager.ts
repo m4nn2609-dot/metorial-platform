@@ -2,6 +2,7 @@ import type {
   ServerAuthConfig,
   ServerConfig,
   ServerConnection,
+  ServerInstanceConfiguration,
   Tenant
 } from '@mtsrc/mcp-runtime-db';
 import { serverAuthTokenService } from '@mtsrc/mcp-runtime-module-oauth';
@@ -24,6 +25,7 @@ export class FunctionConnectionAuthManager {
     readonly connection: ServerConnection & {
       serverConfig: ServerConfig;
       serverAuthConfig: ServerAuthConfig | null;
+      serverInstanceConfiguration: ServerInstanceConfiguration | null;
     }
   ) {}
 
@@ -40,7 +42,8 @@ export class FunctionConnectionAuthManager {
           let res = await serverAuthTokenService.useAuthToken({
             tenant: this.tenant,
             authConfig: this.connection.serverAuthConfig!,
-            serverConnectionId: this.connection.id
+            serverConnectionId: this.connection.id,
+            serverInstanceConfiguration: this.connection.serverInstanceConfiguration
           });
 
           if (res.didRefresh) {
