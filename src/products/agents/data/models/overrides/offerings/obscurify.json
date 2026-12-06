@@ -6,6 +6,13 @@
     "by": "agent",
     "at": "2026-11-14"
   },
+  "qwen/qwen3.8-27b": {
+    "decision": "link",
+    "model": "alibaba/qwen3.8-27b",
+    "reason": "Offering matches Qwen3.8 27B exactly (262144 context matches the index). Link is correct; Obscurify just prices the open-weight model below the median.",
+    "by": "agent",
+    "at": "2026-12-06"
+  },
   "z-ai/glm-5.3": {
     "decision": "link",
     "model": "zhipu/glm-5.3",

@@ -41,6 +41,13 @@
     "by": "agent",
     "at": "2026-11-12"
   },
+  "ergo-1.0-abliterated": {
+    "decision": "exclude",
+    "category": "fine-tune",
+    "reason": "An abliterated build of Amazon Ergo 1.0 with refusal directions removed via weight modification. A modified derivative is not the original catalog model (amazon/ergo-1.0), and no index entry exists for the abliterated variant.",
+    "by": "agent",
+    "at": "2026-12-06"
+  },
   "glm-4-32b-0414-128k": {
     "decision": "defer",
     "until": "2026-12-12",
@@ -97,6 +104,13 @@
     "by": "agent",
     "at": "2026-11-12"
   },
+  "kimi-k3.1-pro-abliterated": {
+    "decision": "exclude",
+    "category": "fine-tune",
+    "reason": "Kimi K3.1 Pro with refusal behavior removed by ablating refusal directions from the MXFP4 weights. A weight-modified derivative, not the original moonshot/kimi-k3.1-pro catalog model.",
+    "by": "agent",
+    "at": "2026-12-06"
+  },
   "kimi-k3.1-pro-prime": {
     "decision": "link",
     "model": "moonshot/kimi-k3.1-pro",
@@ -150,6 +164,20 @@
     "reason": "The same rolling mistral-large-latest alias under LLM Gateway's namespaced id; it serves whichever Mistral Large is newest (currently Large 4) and changes with each release, so it is a pointer, not one fixed model.",
     "by": "agent",
     "at": "2026-11-12"
+  },
+  "morph/ergo-1.0-abliterated": {
+    "decision": "exclude",
+    "category": "fine-tune",
+    "reason": "MorphLLM's morph-ergo-abliterated: Amazon Ergo with refusal directions ablated (served as a rank-2 LoRA per Morph's own page). A weight-modified derivative, not the amazon/ergo-1.0 catalog model.",
+    "by": "agent",
+    "at": "2026-12-06"
+  },
+  "morph/kimi-k3.1-pro-abliterated": {
+    "decision": "exclude",
+    "category": "fine-tune",
+    "reason": "MorphLLM's morph-kimik3-abliterated: Kimi K3.1 Pro with refusal directions ablated, sold under privileged access. A weight-modified derivative, not the moonshot/kimi-k3.1-pro catalog model.",
+    "by": "agent",
+    "at": "2026-12-06"
   },
   "muse-spark-1.2-contributor": {
     "decision": "link",
