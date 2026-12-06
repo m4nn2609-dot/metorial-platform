@@ -144,6 +144,19 @@ export let captureDescriptor = (cache: string, key: string): InputDescriptor => 
   );
 };
 
+let skipsSubmoduleUpdate = (directory: string, path: string) => {
+  if (!existsSync(join(directory, '.gitmodules'))) return false;
+
+  let config = git(['-C', directory, 'config', '--file', '.gitmodules', '--null', '--list']);
+  let entries = config.split('\0');
+  for (let entry of entries) {
+    let match = entry.match(/^(submodule\..+)\.path\n([\s\S]*)$/);
+    if (match?.[2] === path) return entries.includes(`${match[1]}.update\nnone`);
+  }
+
+  return false;
+};
+
 export let gitInputs = (): Map<string, { mode: string; oid: string }> => {
   if (process.env.IMAGE_GIT_INPUTS) {
     return new Map(JSON.parse(readFileSync(process.env.IMAGE_GIT_INPUTS, 'utf8')));
@@ -162,8 +175,10 @@ export let gitInputs = (): Map<string, { mode: string; oid: string }> => {
       let path = prefix + match[4];
       if (!existsSync(path) && !lstatSyncSafe(path)) continue;
       if (match[1] === '160000') {
-        if (!existsSync(join(path, '.git')))
+        if (!existsSync(join(path, '.git'))) {
+          if (skipsSubmoduleUpdate(directory, match[4])) continue;
           throw new Error(`Uninitialized Git submodule: ${path}`);
+        }
         collect(path, path + '/');
         continue;
       }

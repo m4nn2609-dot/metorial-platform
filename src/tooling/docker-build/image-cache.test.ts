@@ -1,6 +1,14 @@
 import { afterEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdtempSync, rmSync, existsSync, readFileSync, lstatSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  existsSync,
+  readFileSync,
+  lstatSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -86,6 +94,28 @@ let resolveImage = (
 afterEach(() => {
   for (let directory of directories) rmSync(directory, { recursive: true, force: true });
   directories = [];
+});
+
+test('only skips an uninitialized submodule when its checkout is disabled', async () => {
+  let directory = await fixture();
+  let modules = join(directory, '.gitmodules');
+  let config =
+    '[submodule "desktop-app"]\n\tpath = desktop\n\turl = https://example.com/desktop.git\n';
+  await Bun.write(modules, config + '\tupdate = none\n');
+  mkdirSync(join(directory, 'desktop'));
+  let index = Bun.spawnSync(
+    ['git', 'update-index', '--add', '--cacheinfo', `160000,${'a'.repeat(40)},desktop`],
+    { cwd: directory }
+  );
+  expect(index.exitCode).toBe(0);
+
+  let skipped = resolveImage(directory);
+  expect(skipped.code).toBe(0);
+
+  await Bun.write(modules, config);
+  let missing = resolveImage(directory);
+  expect(missing.code).not.toBe(0);
+  expect(missing.error).toContain('Uninitialized Git submodule: desktop');
 });
 
 for (let scenario of [
