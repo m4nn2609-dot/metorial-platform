@@ -87,7 +87,7 @@ describe('api-core providers: auth configs, credentials and setup sessions', () 
     }
   });
 
-  it('restricts auth exports and imports to admins', async () => {
+  it('does not expose the auth export POST on any instance route', async () => {
     let route = instanceRoute(org.ids.instanceId);
     let clients = tenantClients(org, otherOrg, { member: member.clients.rest });
 
@@ -98,8 +98,13 @@ describe('api-core providers: auth configs, credentials and setup sessions', () 
           provider_auth_config_id: 'pauc_unknown',
           note: 'Export for e2e'
         }),
-      { none: 401, member: 403, session: 404, management: 404, instance: 404 }
+      { session: 404, management: 404, instance: 404 }
     );
+  });
+
+  it('restricts auth imports to admins', async () => {
+    let route = instanceRoute(org.ids.instanceId);
+    let clients = tenantClients(org, otherOrg, { member: member.clients.rest });
 
     await expectAuthMatrix(
       clients,
@@ -281,13 +286,6 @@ describe('api-core providers: auth configs, credentials and setup sessions', () 
       'invalid_data'
     );
 
-    for (let body of [{ provider_auth_config_id: 'pauc_unknown' }, { note: 'Export' }]) {
-      expectError(
-        await client.post('/provider-auth-config-exports', body),
-        400,
-        'invalid_data'
-      );
-    }
     for (let body of [
       { note: 'Import' },
       { value: { token: 'x' } },

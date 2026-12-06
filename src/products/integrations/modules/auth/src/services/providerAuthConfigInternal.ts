@@ -35,6 +35,7 @@ import {
 } from '@metorial-subspace/module-tenant';
 import { getBackend } from '@metorial-subspace/provider';
 import type { ProviderAuthConfigCreateRes } from '@metorial-subspace/provider-utils';
+import { assertAuthConfigImportEnabled } from '../lib/assertAuthConfigImportEnabled';
 import { matchProviderAuthMethodInSpecification } from '../lib/effectiveProviderAuthMethod';
 import { providerAuthConfigCreatedQueue } from '../queues/lifecycle/providerAuthConfig';
 import { providerAuthConfigInclude } from './providerAuthConfig';
@@ -569,6 +570,10 @@ class providerAuthConfigInternalServiceImpl {
 
     config: Record<string, any>;
   }) {
+    if (d.authMethod.type === 'oauth' || d.authMethod.type === 'token') {
+      await assertAuthConfigImportEnabled(d.tenant);
+    }
+
     let backend = await getBackend({
       entity: d.provider.defaultVariant!
     });

@@ -134,7 +134,8 @@ export let providerAuthImportController = Controller.create(
         ),
         {
           name: 'Create provider auth import',
-          description: 'Imports existing authentication credentials into Metorial.',
+          description:
+            'Imports existing authentication credentials into Metorial. The project must explicitly enable auth config imports.',
           confidential: true
         }
       )

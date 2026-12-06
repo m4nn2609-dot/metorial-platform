@@ -2,10 +2,7 @@ import { hydrateResourceOwners } from '@metorial/module-resource-actor';
 import { badRequestError, ServiceError } from '@lowerdeck/error';
 import { Paginator } from '@lowerdeck/pagination';
 import { v } from '@lowerdeck/validation';
-import {
-  providerAuthConfigService,
-  providerAuthExportService
-} from '@metorial-subspace/module-auth';
+import { providerAuthExportService } from '@metorial-subspace/module-auth';
 import { Controller } from '@metorial/rest';
 import { dateFilterValidator } from '../../../lib/dateFilter';
 import { normalizeArrayParam } from '../../../lib/normalizeArrayParam';
@@ -13,7 +10,6 @@ import { checkAccess } from '../../../middleware/checkAccess';
 import { hasFlags } from '../../../middleware/hasFlags';
 import { integrationsGroup, instancePath } from '../../../middleware/instanceGroup';
 import { providerAuthExportPresenter } from '@metorial/presenters';
-import { getOwnershipActor } from '../../../lib/ownershipActor';
 
 let providerAuthExportGroup = integrationsGroup.use(async ctx => {
   if (!ctx.params.providerAuthExportId) {
@@ -36,8 +32,7 @@ let providerAuthExportGroup = integrationsGroup.use(async ctx => {
 export let providerAuthExportController = Controller.create(
   {
     name: 'Provider Auth Exports',
-    description:
-      'A provider auth export is a copy of authentication credentials taken out of Metorial for use in another system.'
+    description: 'A provider auth export records a past export of authentication credentials.'
   },
   {
     list: integrationsGroup
@@ -117,63 +112,6 @@ export let providerAuthExportController = Controller.create(
       .do(async ctx => {
         return providerAuthExportPresenter.present(
           await hydrateResourceOwners({ authExport: ctx.authExport })
-        );
-      }),
-
-    create: integrationsGroup
-      .post(
-        instancePath(
-          'provider-auth-config-exports',
-          'providerDeployments.authConfigs.exports.create'
-        ),
-        {
-          name: 'Create provider auth export',
-          description:
-            'Exports the credentials of a provider auth config for use outside Metorial.',
-          confidential: true
-        }
-      )
-      .use(checkAccess({ possibleScopes: ['instance.provider.auth:export'] }))
-      .use(hasFlags(['paid-oauth-export']))
-      .body(
-        'default',
-        v.object({
-          provider_auth_config_id: v.string({
-            description: 'Auth config to export credentials from.',
-            examples: ['pacf_4sTuVwXyZaBcDeFg']
-          }),
-          note: v.string({ description: 'Why the credentials are exported.' }),
-          metadata: v.optional(v.record(v.any()), {
-            description:
-              'Custom data to identify or organize the provider auth export. Replaces existing metadata.'
-          })
-        })
-      )
-      .output(providerAuthExportPresenter)
-      .do(async ctx => {
-        let authConfig = await providerAuthConfigService.getProviderAuthConfigById({
-          instance: ctx.instance,
-          providerAuthConfigId: ctx.body.provider_auth_config_id
-        });
-        let { authExport, decryptedConfigData } =
-          await providerAuthExportService.createProviderAuthExport({
-            instance: ctx.instance,
-            auditScope: ctx.auditScope,
-            organizationActor: getOwnershipActor(ctx),
-            authConfig,
-            input: {
-              note: ctx.body.note,
-              ip: ctx.context.ip,
-              ua: ctx.context.ua ?? 'unknown',
-              metadata: ctx.body.metadata
-            }
-          });
-
-        return providerAuthExportPresenter.present(
-          await hydrateResourceOwners({
-            authExport,
-            value: decryptedConfigData
-          })
         );
       })
   }

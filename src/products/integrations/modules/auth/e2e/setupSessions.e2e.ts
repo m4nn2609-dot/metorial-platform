@@ -144,15 +144,15 @@ describe('module-auth provider setup sessions', () => {
     expect(session.expiresAt.getTime()).toBeGreaterThan(addMinutes(new Date(), 25).getTime());
     expect(await eventTypes(session)).toEqual(['created']);
 
-    let invalid = await expectServiceError(
+    let denied = await expectServiceError(
       providerSetupSessionUiService.setAuthConfig({
         providerSetupSession: session,
-        input: { authConfigInput: { token: uniqueId('token') } },
+        input: { authConfigInput: { accessToken: uniqueId('token') } },
         context: importContext
       }),
-      'bad_request'
+      'forbidden'
     );
-    expect(invalid.message).toMatch(/accessToken/);
+    expect(denied.message).toMatch(/import is not enabled/);
 
     expect(
       await subspaceDb.providerSetupSession.findUniqueOrThrow({ where: { oid: session.oid } })

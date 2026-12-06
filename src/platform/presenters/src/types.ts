@@ -3394,7 +3394,6 @@ export let providerAuthImportType = PresentableType.create<{
 
 export let providerAuthExportType = PresentableType.create<{
   authExport: RawProviderAuthExport;
-  value?: Record<string, any>;
 }>()('authExport');
 
 type RawSessionTemplateProvider = SubspacePrisma.SessionTemplateProviderGetPayload<{

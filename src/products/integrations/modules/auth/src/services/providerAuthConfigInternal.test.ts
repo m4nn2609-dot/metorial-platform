@@ -13,7 +13,10 @@ let mocks = vi.hoisted(() => ({
   findManagedBacking: vi.fn(),
   getCurrentVersionOptional: vi.fn(),
   addAfterTransactionHook: vi.fn(),
-  queueAdd: vi.fn()
+  queueAdd: vi.fn(),
+  tenantFindUnique: vi.fn(),
+  createBackendAuthConfig: vi.fn(),
+  getBackend: vi.fn()
 }));
 
 vi.mock('@lowerdeck/service', () => ({
@@ -26,6 +29,7 @@ vi.mock('@lowerdeck/service', () => ({
 
 vi.mock('@metorial-subspace/db', () => {
   let db = {
+    tenant: { findUnique: mocks.tenantFindUnique },
     providerAuthConfig: {
       create: mocks.providerAuthConfigCreate,
       update: mocks.providerAuthConfigUpdate,
@@ -44,6 +48,7 @@ vi.mock('@metorial-subspace/db', () => {
 
   return {
     db,
+    withPrimaryReads: (fn: () => unknown) => fn(),
     withTransaction: (fn: (tx: typeof db) => unknown) => fn(db),
     addAfterTransactionHook: mocks.addAfterTransactionHook,
     getId: (prefix: string) => ({ oid: 1n, id: `${prefix}_test` }),
@@ -66,7 +71,7 @@ vi.mock('@metorial-subspace/module-tenant', () => ({
 }));
 
 vi.mock('@metorial-subspace/provider', () => ({
-  getBackend: vi.fn()
+  getBackend: mocks.getBackend
 }));
 
 vi.mock('../queues/lifecycle/providerAuthConfig', () => ({
@@ -157,6 +162,44 @@ describe('createProviderAuthConfigInternal double writes', () => {
       projectOid: null,
       instanceOid: null
     });
+  });
+});
+
+describe('manual token imports', () => {
+  let create = (type: 'oauth' | 'token') =>
+    providerAuthConfigInternalService.createBackendProviderAuthConfig({
+      ...makeParams(),
+      providerVersion: { oid: 80n } as any,
+      authMethod: { oid: 70n, type } as any,
+      tenant: { ...makeParams().tenant, allowAuthConfigImport: true },
+      config: { accessToken: 'test-token' }
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getBackend.mockResolvedValue({
+      auth: { createProviderAuthConfig: mocks.createBackendAuthConfig }
+    });
+  });
+
+  it.each(['oauth', 'token'] as const)(
+    'rejects %s imports after opt-in is revoked',
+    async type => {
+      mocks.tenantFindUnique.mockResolvedValue({ allowAuthConfigImport: false });
+
+      await expect(create(type)).rejects.toMatchObject({ data: { code: 'forbidden' } });
+      expect(mocks.getBackend).not.toHaveBeenCalled();
+    }
+  );
+
+  it('passes tokens to the backend when the project opts in', async () => {
+    mocks.tenantFindUnique.mockResolvedValue({ allowAuthConfigImport: true });
+
+    await create('token');
+
+    expect(mocks.createBackendAuthConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ input: { accessToken: 'test-token' } })
+    );
   });
 });
 

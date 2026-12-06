@@ -4,7 +4,7 @@ import { providerAuthExportType } from '../../../types';
 import { v1ProviderAuthConfigPresenter } from './authConfig';
 
 export let v1ProviderAuthExportPresenter = Presenter.create(providerAuthExportType)
-  .presenter(async ({ authExport, value }, opts) => ({
+  .presenter(async ({ authExport }, opts) => ({
     object: 'provider.auth_export' as const,
 
     id: authExport.id,
@@ -22,7 +22,7 @@ export let v1ProviderAuthExportPresenter = Presenter.create(providerAuthExportTy
     auth_method_id: authExport.authConfig.authMethod.id,
     credentials_id: authExport.authConfig.authCredentials?.id ?? null,
 
-    value: value ?? null,
+    value: null as any,
 
     created_at: authExport.createdAt,
     expires_at: authExport.expiresAt
@@ -88,20 +88,9 @@ export let v1ProviderAuthExportPresenter = Presenter.create(providerAuthExportTy
           examples: ['par_4sTuVwXyZaBcDeFg']
         })
       ),
-      value: v.nullable(
-        v.record(v.any(), {
-          name: 'value',
-          description: 'Exported credential data. Only returned when creating the export.',
-          examples: [
-            {
-              access_token: 'gho_xxxxxxxxxxxxxxxxxxxx',
-              refresh_token: 'ghr_xxxxxxxxxxxxxxxxxxxx',
-              token_type: 'bearer',
-              scope: 'repo,read:user,read:org'
-            }
-          ]
-        })
-      ),
+      value: v.nullable(v.record(v.any()), {
+        description: 'Always `null`. Reserved for compatibility.'
+      }),
       created_at: v.date({
         name: 'created_at',
         description: 'Creation time.',

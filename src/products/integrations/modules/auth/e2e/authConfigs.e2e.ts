@@ -121,7 +121,7 @@ describe('module-auth provider auth configs', () => {
     expect(byKey.authMethod.id).toBe(oauthMethod.id);
   });
 
-  it('enforces the tenant policy and backend input validation before storing anything', async () => {
+  it('rejects manual tokens when the project disables imports', async () => {
     let name = uniqueId('rejected-auth-config');
     let token = uniqueId('secret-token');
 
@@ -137,34 +137,20 @@ describe('module-auth provider auth configs', () => {
       'non_oauth_auth_method_not_allowed'
     );
 
-    let invalidInput = await expectServiceError(
-      providerAuthConfigService.createProviderAuthConfig({
-        instance: scope.instance,
-        provider,
-        source: 'manual',
-        import: importContext,
-        input: { name, config: { token } }
-      }),
-      'bad_request'
-    );
-    expect(invalidInput.message).toMatch(/accessToken/);
-
-    let rejected = await providerAuthConfigService
-      .createProviderAuthConfig({
-        instance: scope.instance,
-        provider,
-        source: 'manual',
-        import: importContext,
-        input: { name, config: { accessToken: token } }
-      })
-      .then(
-        () => null,
-        error => error
+    for (let authMethodId of [tokenMethod.id, oauthMethod.id]) {
+      let rejected = await expectServiceError(
+        providerAuthConfigService.createProviderAuthConfig({
+          instance: scope.instance,
+          provider,
+          source: 'manual',
+          import: importContext,
+          input: { name, authMethodId, config: { accessToken: token } }
+        }),
+        'forbidden'
       );
-    expect(rejected).toBeInstanceOf(Error);
-    expect(JSON.stringify({ message: rejected.message, data: rejected.data })).not.toContain(
-      token
-    );
+      expect(rejected.message).toMatch(/import is not enabled/);
+      expect(JSON.stringify(rejected)).not.toContain(token);
+    }
 
     expect(await subspaceDb.providerAuthConfig.count({ where: { name } })).toBe(0);
   });
@@ -401,7 +387,6 @@ describe('module-auth provider auth configs', () => {
     expect(fetched.authConfig?.id).toBe(created.id);
 
     let importInput = { ...importContext, config: { token: uniqueId('token') } };
-    let importingTenant = { ...scope.tenant, allowAuthConfigImport: true };
 
     await expectServiceError(
       providerAuthImportService.createProviderAuthImportInternal({
@@ -412,41 +397,54 @@ describe('module-auth provider auth configs', () => {
       }),
       'forbidden'
     );
-    await expectServiceError(
-      providerAuthImportService.createProviderAuthImportInternal({
-        tenant: importingTenant,
-        environment: scope.environment,
-        input: importInput
-      }),
-      'provider_required'
-    );
-    await expectServiceError(
-      providerAuthImportService.createProviderAuthImportInternal({
-        tenant: importingTenant,
-        environment: scope.environment,
-        provider: bareProvider,
-        providerAuthConfig: await getConfig(created.id),
-        input: importInput
-      }),
-      'provider_mismatch'
-    );
-    await expectServiceError(
-      providerAuthImportService.createProviderAuthImportInternal({
-        tenant: importingTenant,
+    await subspaceDb.tenant.update({
+      where: { oid: scope.tenant.oid },
+      data: { allowAuthConfigImport: true }
+    });
+
+    try {
+      await expectServiceError(
+        providerAuthImportService.createProviderAuthImportInternal({
+          tenant: scope.tenant,
+          environment: scope.environment,
+          input: importInput
+        }),
+        'provider_required'
+      );
+      await expectServiceError(
+        providerAuthImportService.createProviderAuthImportInternal({
+          tenant: scope.tenant,
+          environment: scope.environment,
+          provider: bareProvider,
+          providerAuthConfig: await getConfig(created.id),
+          input: importInput
+        }),
+        'provider_mismatch'
+      );
+      let invalid = await expectServiceError(
+        providerAuthImportService.createProviderAuthImportInternal({
+          tenant: scope.tenant,
+          environment: scope.environment,
+          provider,
+          input: importInput
+        }),
+        'bad_request'
+      );
+      expect(invalid.message).toMatch(/accessToken/);
+
+      let schema = await providerAuthImportService.getProviderAuthImportSchemaInternal({
+        tenant: scope.tenant,
         environment: scope.environment,
         provider,
-        input: importInput
-      }),
-      'bad_request'
-    );
-
-    let schema = await providerAuthImportService.getProviderAuthImportSchemaInternal({
-      tenant: importingTenant,
-      environment: scope.environment,
-      provider,
-      input: {}
-    });
-    expect(schema.authMethod.id).toBe(tokenMethod.id);
+        input: {}
+      });
+      expect(schema.authMethod.id).toBe(tokenMethod.id);
+    } finally {
+      await subspaceDb.tenant.update({
+        where: { oid: scope.tenant.oid },
+        data: { allowAuthConfigImport: false }
+      });
+    }
 
     expect(
       await subspaceDb.providerAuthImport.count({ where: { authConfigOid: created.oid } })

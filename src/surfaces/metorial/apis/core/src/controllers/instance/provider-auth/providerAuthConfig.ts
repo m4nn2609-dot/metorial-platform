@@ -170,7 +170,8 @@ export let providerAuthConfigController = Controller.create(
     create: integrationsGroup
       .post(instancePath('provider-auth-configs', 'providerDeployments.authConfigs.create'), {
         name: 'Create provider auth config',
-        description: 'Creates a provider auth config.',
+        description:
+          'Creates a provider auth config. Supplying an OAuth or access token requires the project to enable auth config imports.',
         confidential: true
       })
       .use(checkAccess({ possibleScopes: ['instance.provider.auth:write'] }))

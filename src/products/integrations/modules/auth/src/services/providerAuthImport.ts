@@ -1,9 +1,4 @@
-import {
-  notFoundError,
-  ServiceError,
-  badRequestError,
-  forbiddenError
-} from '@lowerdeck/error';
+import { badRequestError, notFoundError, ServiceError } from '@lowerdeck/error';
 import { Paginator } from '@lowerdeck/pagination';
 import { Service } from '@lowerdeck/service';
 import {
@@ -40,6 +35,7 @@ import {
   toProviderEventBase
 } from '@metorial-subspace/module-tenant';
 import { Fabric } from '@metorial/fabric';
+import { assertAuthConfigImportEnabled } from '../lib/assertAuthConfigImportEnabled';
 import { checkManagedCredentialsBlocked } from '../lib/checkManagedCredentialsBlocked';
 import { providerAuthConfigInclude, providerAuthConfigService } from './providerAuthConfig';
 import { providerAuthConfigInternalService } from './providerAuthConfigInternal';
@@ -59,8 +55,7 @@ export interface ProviderAuthImportParams {
     provider: Provider;
     providerVariant: ProviderVariant;
     currentVersion:
-      | (ProviderDeploymentVersion & { lockedVersion: ProviderVersion | null })
-      | null;
+      (ProviderDeploymentVersion & { lockedVersion: ProviderVersion | null }) | null;
   };
   providerAuthConfig?: ProviderAuthConfig & { authMethod: { id: string } };
 }
@@ -191,13 +186,7 @@ class providerAuthImportServiceImpl {
       input: { authMethodId?: string };
     }
   ) {
-    if (!d.tenant.allowAuthConfigImport) {
-      throw new ServiceError(
-        forbiddenError({
-          message: 'Auth config import is not enabled for this project'
-        })
-      );
-    }
+    await assertAuthConfigImportEnabled(d.tenant);
 
     checkTenant(d, d.providerAuthConfig);
     checkTenant(d, d.providerDeployment);
@@ -282,13 +271,7 @@ class providerAuthImportServiceImpl {
       };
     }
   ) {
-    if (!d.tenant.allowAuthConfigImport) {
-      throw new ServiceError(
-        forbiddenError({
-          message: 'Auth config import is not enabled for this project'
-        })
-      );
-    }
+    await assertAuthConfigImportEnabled(d.tenant);
 
     let checkRes = await this.check(d);
 
