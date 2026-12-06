@@ -1,9 +1,11 @@
 import { isServiceError } from '@lowerdeck/error';
+import { isEgressPolicyError } from '@mtsrc/mcp-runtime-network';
 
 export type OAuthRequestErrorDetails = {
   status: number | null;
   oauthCode: string | null;
   isTransient: boolean;
+  isEgressPolicyBlocked: boolean;
   retryAfterMs: number | null;
 };
 
@@ -51,21 +53,47 @@ let getRetryAfterMs = (error: unknown) => {
 export let isTransientOAuthStatus = (status: number | null) =>
   status === null || status === 408 || status === 425 || status === 429 || status >= 500;
 
+// Connect-time denials arrive wrapped by axios and follow-redirects
+let isEgressPolicyBlocked = (error: unknown) => {
+  for (let current = error, depth = 0; current && depth < 5; depth++) {
+    if (isEgressPolicyError(current)) return true;
+    current = asRecord(current)?.cause;
+  }
+
+  return false;
+};
+
 export let getOAuthRequestErrorDetails = (error: unknown): OAuthRequestErrorDetails => {
+  if (isEgressPolicyBlocked(error)) {
+    return {
+      status: null,
+      oauthCode: null,
+      isTransient: false,
+      isEgressPolicyBlocked: true,
+      retryAfterMs: null
+    };
+  }
+
   let status = getStatus(error);
 
   return {
     status,
     oauthCode: getOAuthCode(error),
     isTransient: isTransientOAuthStatus(status),
+    isEgressPolicyBlocked: false,
     retryAfterMs: getRetryAfterMs(error)
   };
 };
 
 export let formatOAuthRequestError = (
   message: string,
-  details: Pick<OAuthRequestErrorDetails, 'status' | 'oauthCode'>
+  details: Pick<OAuthRequestErrorDetails, 'status' | 'oauthCode'> &
+    Partial<Pick<OAuthRequestErrorDetails, 'isEgressPolicyBlocked'>>
 ) => {
+  if (details.isEgressPolicyBlocked) {
+    return `${message} because the connection's egress policy does not allow the OAuth provider`;
+  }
+
   let diagnostics: string[] = [];
   if (details.status !== null) diagnostics.push(`HTTP ${details.status}`);
   if (details.oauthCode) diagnostics.push(`OAuth error ${details.oauthCode}`);

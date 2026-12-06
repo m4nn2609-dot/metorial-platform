@@ -93,6 +93,7 @@ describe('OAuthUtils.refreshAccessToken', () => {
         status: 400,
         oauthCode: 'invalid_grant',
         isTransient: false,
+        isEgressPolicyBlocked: false,
         retryAfterMs: null
       },
       message: 'OAuth token refresh failed (HTTP 400, OAuth error invalid_grant)'
@@ -127,7 +128,19 @@ describe('OAuthUtils.refreshAccessToken', () => {
       url: config.token_endpoint,
       egressPolicy
     });
-    expect(result).toMatchObject({ ok: false, error: { status: 400, isTransient: false } });
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        status: null,
+        oauthCode: null,
+        isTransient: false,
+        isEgressPolicyBlocked: true,
+        retryAfterMs: null
+      },
+      message:
+        "OAuth token refresh failed because the connection's egress policy does not allow the OAuth provider"
+    });
+    expect(assertUrlAllowed).toHaveBeenCalledTimes(1);
     expect(axiosPost).not.toHaveBeenCalled();
   });
 });
