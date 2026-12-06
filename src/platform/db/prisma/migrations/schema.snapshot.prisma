@@ -5236,6 +5236,8 @@ model Instance {
   agentTrackingSettings      AgentTrackingInstanceSettings?
   agentTrackingViews         AgentTrackingView[]
 
+  scriptSnippets ScriptSnippet[]
+
   @@index([previousSlugs])
   @@index([oldSlug])
   @@index([slug])
@@ -5724,6 +5726,7 @@ model Organization {
   eventDeliveryAttempts                  EventDeliveryAttempt[]
 
   agentTrackingSettings AgentTrackingOrganizationSettings?
+  scriptSnippets        ScriptSnippet[]
 
   @@index([authVersion])
   @@index([previousSlugs])
@@ -7141,6 +7144,169 @@ model SandboxTenant {
 
   @@unique([projectOid, regionOid])
   @@unique([regionOid, slug])
+}
+
+enum ScriptAstCacheFormat {
+  ast
+  bundle
+}
+
+model ScriptAstCache {
+  oid BigInt @id @default(autoincrement())
+
+  format     ScriptAstCacheFormat
+  sourceHash String
+  astVersion Int
+  ast        Bytes
+  astBytes   Int
+
+  lastUsedAt DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  snippetOid BigInt        @unique
+  snippet    ScriptSnippet @relation(fields: [snippetOid], references: [oid], onDelete: Cascade)
+
+  @@index([lastUsedAt])
+}
+
+model ScriptErrorSample {
+  oid BigInt @id @default(autoincrement())
+  id  String @unique
+
+  hash String
+
+  code    String
+  phase   String?
+  message String
+
+  /// [ScriptErrorDiagnosticSample]
+  sample Json
+
+  firstSeenAt DateTime
+  lastSeenAt  DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  snippetOid BigInt
+  snippet    ScriptSnippet @relation(fields: [snippetOid], references: [oid], onDelete: Cascade)
+
+  occurrences ScriptErrorBucketOccurrence[]
+
+  @@unique([snippetOid, hash])
+  @@index([lastSeenAt])
+  @@index([snippetOid, lastSeenAt])
+}
+
+model ScriptErrorBucketOccurrence {
+  oid BigInt @id @default(autoincrement())
+  id  String @unique
+
+  bucketStartAt DateTime
+  bucketEndAt   DateTime
+
+  count BigInt @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  usageBucketOid BigInt
+  usageBucket    ScriptUsageBucket @relation(fields: [usageBucketOid], references: [oid], onDelete: Cascade)
+
+  errorSampleOid BigInt
+  errorSample    ScriptErrorSample @relation(fields: [errorSampleOid], references: [oid], onDelete: Cascade)
+
+  snippetOid BigInt
+  snippet    ScriptSnippet @relation(fields: [snippetOid], references: [oid], onDelete: Cascade)
+
+  @@unique([usageBucketOid, errorSampleOid])
+  @@index([bucketStartAt])
+  @@index([snippetOid, bucketStartAt])
+  @@index([errorSampleOid, bucketStartAt])
+}
+
+enum ScriptSnippetStatus {
+  active
+  archived
+}
+
+model ScriptSnippet {
+  oid BigInt @id @default(autoincrement())
+  id  String @unique
+
+  status ScriptSnippetStatus @default(active)
+
+  name        String?
+  description String?
+
+  runtime        String @default("default")
+  runtimeVersion String @default("1")
+
+  entry String
+
+  /// [ScriptSnippetFiles]
+  files Json
+
+  sourceHash  String
+  sourceBytes Int
+  revision    Int    @default(1)
+
+  /// [ScriptSnippetMetadata]
+  metadata Json?
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now()) @updatedAt
+  archivedAt DateTime?
+
+  organizationOid BigInt?
+  organization    Organization? @relation(fields: [organizationOid], references: [oid], onDelete: Cascade)
+
+  instanceOid BigInt?
+  instance    Instance? @relation(fields: [instanceOid], references: [oid], onDelete: Cascade)
+
+  astCache         ScriptAstCache?
+  usageBuckets     ScriptUsageBucket[]
+  errorSamples     ScriptErrorSample[]
+  errorOccurrences ScriptErrorBucketOccurrence[]
+
+  @@index([organizationOid, status])
+  @@index([organizationOid, runtime, status])
+  @@index([instanceOid, status])
+  @@index([runtime, runtimeVersion, status])
+  @@index([status, oid])
+}
+
+model ScriptUsageBucket {
+  oid BigInt @id @default(autoincrement())
+  id  String @unique
+
+  bucketStartAt DateTime
+  bucketEndAt   DateTime
+
+  executionCount    BigInt @default(0)
+  successCount      BigInt @default(0)
+  errorCount        BigInt @default(0)
+  astCacheHitCount  BigInt @default(0)
+  astCacheMissCount BigInt @default(0)
+
+  wallMsSum        BigInt @default(0)
+  wallMsMax        BigInt @default(0)
+  activeMsSum      BigInt @default(0)
+  fuelConsumedSum  BigInt @default(0)
+  externalCallsSum BigInt @default(0)
+  peakBytesMax     BigInt @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  snippetOid BigInt
+  snippet    ScriptSnippet @relation(fields: [snippetOid], references: [oid], onDelete: Cascade)
+
+  errorOccurrences ScriptErrorBucketOccurrence[]
+
+  @@unique([snippetOid, bucketStartAt])
+  @@index([bucketStartAt])
+  @@index([snippetOid, bucketStartAt])
 }
 
 model SearchIndex {

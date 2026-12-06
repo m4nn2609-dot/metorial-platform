@@ -343,5 +343,10 @@ export let ID = createIdGenerator({
   eventDeliveryAttempt: idType.sorted('evda'),
 
   webDiscovery: idType.sorted('wdsc'),
-  webPage: idType.sorted('wpg')
+  webPage: idType.sorted('wpg'),
+
+  scriptSnippet: idType.sorted('scsn'),
+  scriptUsageBucket: idType.sorted('scub'),
+  scriptErrorSample: idType.sorted('sces'),
+  scriptErrorBucketOccurrence: idType.sorted('sceo')
 });

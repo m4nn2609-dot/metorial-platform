@@ -516,5 +516,21 @@ declare global {
         isBodyTruncated: boolean;
       } | null;
     };
+
+    type ScriptSnippetFiles = { [path: string]: string };
+    type ScriptSnippetMetadata = { [key: string]: any };
+
+    type ScriptErrorDiagnosticSample = {
+      code: string;
+      phase?: string;
+      message: string;
+      reason?: string;
+      file?: string;
+      span?: { start: number; end: number };
+      trace?: { kind: 'call' | 'import'; span: { start: number; end: number }; file?: string }[];
+      traceTruncated?: true;
+      catchable?: boolean;
+      sampleOccurredAt: string;
+    };
   }
 }
