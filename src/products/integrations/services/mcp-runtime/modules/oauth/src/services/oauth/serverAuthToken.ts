@@ -1,6 +1,10 @@
 import { badRequestError, ServiceError } from '@lowerdeck/error';
 import { Service } from '@lowerdeck/service';
-import type { ServerAuthConfig, Tenant } from '@mtsrc/mcp-runtime-db';
+import type {
+  ServerAuthConfig,
+  ServerInstanceConfiguration,
+  Tenant
+} from '@mtsrc/mcp-runtime-db';
 import { delegatedAuthTokenService } from './delegated';
 import { remoteAuthTokenService } from './remote';
 
@@ -9,13 +13,15 @@ class serverAuthTokenServiceImpl {
     tenant: Tenant;
     authConfig: ServerAuthConfig;
     serverConnectionId?: string;
+    serverInstanceConfiguration?: ServerInstanceConfiguration | null;
   }) {
     if (d.authConfig.type == 'remote' && d.authConfig.remoteOAuthConnectionAuthTokenOid) {
       let token = await remoteAuthTokenService.useAuthToken({
         tenant: d.tenant,
         remoteOAuthConnectionAuthTokenOid: d.authConfig.remoteOAuthConnectionAuthTokenOid,
         serverAuthConfig: d.authConfig,
-        serverConnectionId: d.serverConnectionId
+        serverConnectionId: d.serverConnectionId,
+        serverInstanceConfiguration: d.serverInstanceConfiguration
       });
 
       return {

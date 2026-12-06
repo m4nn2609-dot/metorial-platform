@@ -79,6 +79,33 @@ describe('safeFetch', () => {
     expect(response.url).toBe('https://example.com:8443/hook?a=1');
   });
 
+  it('asserts the pinned address of every hop with a single DNS lookup each', async () => {
+    let lookup = stubLookup(hostname =>
+      hostname == 'example.com' ? '93.184.216.34' : '8.8.8.8'
+    );
+    let fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('', { status: 307, headers: { location: 'https://other.test/token' } })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    let assertAddress = vi.fn((address: string, _url: URL) => {
+      if (address == '8.8.8.8') throw new Error('blocked by policy');
+    });
+
+    await expect(
+      safeFetch('https://example.com/token', { method: 'POST', body: 'secret', assertAddress })
+    ).rejects.toThrow('blocked by policy');
+
+    expect(assertAddress.mock.calls.map(([address, url]) => [address, url.host])).toEqual([
+      ['93.184.216.34', 'example.com'],
+      ['8.8.8.8', 'other.test']
+    ]);
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchCall(fetchMock, 0).url).toBe('https://93.184.216.34/token');
+  });
+
   it('pins IPv6-only names and plain http without a TLS server name', async () => {
     vi.stubGlobal('Bun', {
       dns: {

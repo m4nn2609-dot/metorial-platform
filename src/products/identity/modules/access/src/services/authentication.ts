@@ -85,6 +85,7 @@ export type AuthInfo =
       auditScope: AuditScope;
       user?: User;
       apiKey?: ApiKey;
+      apiKeySecretId?: string;
       oauthToken?: OAuthTokenWithAuthorization;
       machineAccess: MachineAccess;
       orgScopes: Scope[];
@@ -389,6 +390,7 @@ class AuthenticationService {
           : ({
               type: 'api_key',
               secret: {
+                id: undefined,
                 apiKey: (rawRes as any).apiKey
               }
             } as const);
@@ -515,6 +517,7 @@ class AuthenticationService {
           context: d.context
         }),
         apiKey: res.type == 'api_key' ? res.secret!.apiKey : undefined,
+        apiKeySecretId: res.type == 'api_key' ? res.secret.id : undefined,
         oauthToken: res.type == 'oauth_token' ? res.oauthToken! : undefined,
         machineAccess,
         user:
@@ -557,6 +560,7 @@ class AuthenticationService {
           context: d.context
         }),
         apiKey: res.type == 'api_key' ? res.secret!.apiKey : undefined,
+        apiKeySecretId: res.type == 'api_key' ? res.secret.id : undefined,
         oauthToken: res.type == 'oauth_token' ? res.oauthToken! : undefined,
         machineAccess,
         user:

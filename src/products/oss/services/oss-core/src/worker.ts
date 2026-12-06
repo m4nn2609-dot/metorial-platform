@@ -40,6 +40,7 @@ import { skillImportQueueProcessor } from '@metorial/module-skill-import';
 import { skillMarketplaceQueueProcessor } from '@metorial/module-skill-marketplace';
 import { skillMergeRequestQueueProcessor } from '@metorial/module-skill-merge-requests';
 import { skillTemplateQueueProcessor } from '@metorial/module-skill-templates';
+import { scriptingQueueProcessor } from '@metorial/module-scripting';
 import { usageQueueProcessor } from '@metorial/module-usage';
 import { userQueueProcessor } from '@metorial/module-user';
 import { webQueueProcessor } from '@metorial/module-web';
@@ -80,6 +81,7 @@ export let worker = runQueueProcessors([
   skillImportQueueProcessor,
   skillMarketplaceQueueProcessor,
   skillMergeRequestQueueProcessor,
+  scriptingQueueProcessor,
   usageQueueProcessor,
   communityQueueProcessor,
   webQueueProcessor,

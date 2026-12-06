@@ -1,0 +1,42 @@
+{
+  "name": "@metorial/secure-scripting",
+  "version": "1.0.0",
+  "private": true,
+  "license": "FSL-1.1",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./language": {
+      "types": "./dist/language.d.ts",
+      "default": "./dist/language.js"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node deploy/compile.mjs && node deploy/stage-regex.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "prettier --check 'src/**/*.ts' 'test/**/*.mjs' 'bench/**/*.mjs'",
+    "test": "node deploy/compile.mjs && node --max-old-space-size=256 --test --test-concurrency=2 --test-timeout=90000 test/*.test.mjs",
+    "test:bun": "node deploy/compile.mjs && bun test --timeout 90000 test",
+    "coverage": "node deploy/compile.mjs && c8 --all --src dist --include 'dist/{capabilities,common,engine,host,language,modules,regex,runtime,stdlib,wire}/**/*.js' --include 'dist/{index,language}.js' --exclude 'dist/**/types.js' --exclude-after-remap false --reporter=text --reporter=json-summary --check-coverage --lines 95 --branches 90 node --max-old-space-size=256 --test --test-concurrency=2 --test-timeout=90000 test/*.test.mjs",
+    "coverage:modules": "node deploy/compile.mjs && c8 --all --src dist --include 'dist/{modules,wire}/**/*.js' --include 'dist/language/module-syntax.js' --exclude 'dist/**/types.js' --exclude-after-remap false --reporter=text --reporter=json-summary --reports-dir coverage/modules --check-coverage --per-file --lines 95 --branches 90 node --test test/modules.test.mjs test/module-units.test.mjs test/modules-fuzz.test.mjs test/internal-modules.test.mjs test/module-snapshot.test.mjs test/language-extensions-fuzz.test.mjs test/data-imports.test.mjs test/data-imports-fuzz.test.mjs test/wire.test.mjs test/stdlib.test.mjs",
+    "test:mutations": "node deploy/compile.mjs && node test/fixtures/check-mutants.mjs",
+    "bench": "node deploy/compile.mjs && node bench/run.mjs",
+    "coverage:subsystems": "node test/fixtures/check-coverage.mjs",
+    "coverage:all": "node deploy/compile.mjs && c8 --all --src dist --include 'dist/**/*.js' --exclude 'dist/regex-engine/**' --exclude 'dist/**/types.js' --exclude-after-remap false --reporter=text --reporter=json-summary --reports-dir coverage/all node --max-old-space-size=256 --test --test-concurrency=2 --test-timeout=90000 test/*.test.mjs"
+  },
+  "dependencies": {
+    "re2-wasm": "1.0.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "@types/node": "^22.20.5",
+    "c8": "^11.0.0",
+    "prettier": "^3.9.10"
+  }
+}

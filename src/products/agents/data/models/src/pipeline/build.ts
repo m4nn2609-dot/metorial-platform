@@ -70,7 +70,15 @@ let readPreviousCatalog = async (previousDir: string | null) => {
 
   let file = path.join(previousDir, 'catalog.json');
   if (!existsSync(file)) return null;
-  return JSON.parse(await readFile(file, 'utf8')) as Catalog;
+
+  let catalog = JSON.parse(await readFile(file, 'utf8')) as Catalog;
+
+  // Older version 1 catalogs omit tier cache-write rates, even on offerings we carry forward.
+  for (let offering of catalog.offerings) {
+    for (let tier of offering.pricing?.contextTiers ?? []) tier.cacheWrite ??= [];
+  }
+
+  return catalog;
 };
 
 let checkMergeTargets = (catalog: CanonicalCatalog, patches: Overrides) => {

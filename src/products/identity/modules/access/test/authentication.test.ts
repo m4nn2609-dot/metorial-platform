@@ -238,7 +238,7 @@ describe('AuthenticationService', () => {
       vi.mocked(machineAccessAuthService.authenticateWithMachineAccessToken).mockResolvedValue(
         {
           type: 'api_key',
-          apiKey: mockApiKey
+          secret: { id: 'key-secret-1', apiKey: mockApiKey }
         } as any
       );
 
@@ -248,7 +248,7 @@ describe('AuthenticationService', () => {
         context: mockContext
       });
 
-      expect(result.type).toBe('machine');
+      expect(result).toMatchObject({ type: 'machine', apiKeySecretId: 'key-secret-1' });
       expect(machineAccessAuthService.authenticateWithMachineAccessToken).toHaveBeenCalledWith(
         {
           token: 'pk_test_123',

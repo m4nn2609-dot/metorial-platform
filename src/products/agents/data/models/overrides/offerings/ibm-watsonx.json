@@ -1,0 +1,9 @@
+{
+  "intfloat/multilingual-e5-large": {
+    "decision": "link",
+    "model": "intfloat/multilingual-e5-large",
+    "reason": "Offering is the exact intfloat/multilingual-e5-large checkpoint (matching HF repo, 512-token context, feature-extraction). Link is correct; IBM watsonx simply prices its managed embedding service above the $0.01 self-host median.",
+    "by": "agent",
+    "at": "2026-12-06"
+  }
+}

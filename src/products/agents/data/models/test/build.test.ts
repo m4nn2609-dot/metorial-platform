@@ -102,6 +102,53 @@ describe('buildCatalog', () => {
     expect(result.validation.errors).toEqual([]);
   });
 
+  it('carries forward legacy context tiers on retired offerings', async () => {
+    let historicalDir = path.join(path.dirname(outDir), 'historical');
+    let base = emitted.offerings.find(item => item.pricing)!;
+    let historical = {
+      ...base,
+      id: `${base.id}-historical`,
+      pricing: {
+        ...base.pricing!,
+        contextTiers: [
+          { minInputTokens: 100_001, input: 10, output: 20, cacheRead: 1 },
+          {
+            minInputTokens: 200_001,
+            input: 20,
+            output: 40,
+            cacheRead: 2,
+            cacheWrite: [{ ttl: '5m', price: 25 }]
+          }
+        ]
+      }
+    };
+
+    await mkdir(historicalDir);
+    await writeFile(
+      path.join(historicalDir, 'catalog.json'),
+      JSON.stringify({ ...emitted, offerings: [...emitted.offerings, historical] })
+    );
+
+    let next = await buildCatalog({
+      modelsDevPath: fixturePath,
+      previousDir: historicalDir,
+      offline: true,
+      now,
+      overrides: noOverrides
+    });
+
+    expect(next.validation.errors).toEqual([]);
+    expect(next.catalog.offerings.find(item => item.id === historical.id)).toMatchObject({
+      status: 'retired',
+      pricing: {
+        contextTiers: [
+          { ...historical.pricing.contextTiers[0], cacheWrite: [] },
+          historical.pricing.contextTiers[1]
+        ]
+      }
+    });
+  });
+
   it('applies official prices to direct offerings and preserves reseller prices', () => {
     expect(offering('anthropic:claude-opus-4-5-20251101')?.pricing?.text).toMatchObject({
       input: 5,
