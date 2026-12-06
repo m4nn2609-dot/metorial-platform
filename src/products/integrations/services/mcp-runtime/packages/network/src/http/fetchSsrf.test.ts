@@ -160,11 +160,12 @@ describe('safeFetch', () => {
     });
 
     describe('with egress policy', () => {
-      mockBunDns(['93.184.216.34']);
+      mockBunDns({
+        'example.com': ['93.184.216.34'],
+        'redirect.example.com': ['8.8.8.8']
+      });
 
       it('blocks requests outside the egress policy', async () => {
-        setNodeDnsMock(['93.184.216.34']);
-
         let { safeFetch } = await importModule();
         await expect(
           safeFetch('http://example.com', {
@@ -188,11 +189,6 @@ describe('safeFetch', () => {
       });
 
       it('blocks redirect targets outside the egress policy', async () => {
-        setNodeDnsMock({
-          'example.com': ['93.184.216.34'],
-          'redirect.example.com': ['192.0.2.10']
-        });
-
         f.mock
           .mockResolvedValueOnce(
             new Response('', {
@@ -222,6 +218,26 @@ describe('safeFetch', () => {
         });
 
         expect(f.mock).toHaveBeenCalledOnce();
+      });
+
+      it('checks the policy against the address it connects to', async () => {
+        setNodeDnsMock(['192.0.2.10']);
+
+        let { safeFetch } = await importModule();
+        await safeFetch('http://example.com', {
+          egress: {
+            ...egress,
+            egressPolicy: {
+              direction: 'egress',
+              entries: [{ cidr: '93.184.216.0/24', portRange: { from: 80, to: 80 } }]
+            }
+          }
+        });
+
+        expect(f.mock).toHaveBeenCalledWith(
+          'http://93.184.216.34/',
+          expect.objectContaining({ redirect: 'manual' })
+        );
       });
     });
 

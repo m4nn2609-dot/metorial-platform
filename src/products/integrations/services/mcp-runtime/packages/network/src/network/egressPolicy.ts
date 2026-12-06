@@ -34,7 +34,7 @@ export let getEgressPolicyErrorMessage = (error: unknown) =>
     ? error.data.message
     : EGRESS_POLICY_BLOCKED_MESSAGE;
 
-let getPortForUrl = (url: URL) => {
+export let getPortForUrl = (url: URL) => {
   if (url.port) return Number(url.port);
   if (url.protocol === 'https:') return 443;
   if (url.protocol === 'http:') return 80;
@@ -79,6 +79,31 @@ export let egressPolicyToRuntimeNetworkRules = (
         : undefined
   }));
 
+let isAddressAllowedByEgressPolicy = (d: {
+  address: string;
+  port: number | null;
+  egressPolicy: McpRuntimePrismaJson.CompiledEgressNetworkAllowList;
+}) =>
+  d.egressPolicy.entries.some(
+    entry => isPortAllowed(entry, d.port) && isAddressAllowed(d.address, entry.cidr)
+  );
+
+export let assertAddressAllowedByEgressPolicy = (d: {
+  address: string;
+  port: number | null;
+  egressPolicy?: McpRuntimePrismaJson.CompiledEgressNetworkAllowList | null;
+}) => {
+  if (!d.egressPolicy) return;
+  if (isAddressAllowedByEgressPolicy({ ...d, egressPolicy: d.egressPolicy })) return;
+
+  throw new ServiceError(
+    badRequestError({
+      code: EGRESS_POLICY_BLOCKED_CODE,
+      message: EGRESS_POLICY_BLOCKED_MESSAGE
+    })
+  );
+};
+
 export let assertUrlAllowedByEgressPolicy = async (d: {
   url: string;
   egressPolicy?: McpRuntimePrismaJson.CompiledEgressNetworkAllowList | null;
@@ -90,18 +115,7 @@ export let assertUrlAllowedByEgressPolicy = async (d: {
   let port = getPortForUrl(url);
   let addresses = await lookup(url.hostname, { all: true });
 
-  let isAllowed = addresses.every(({ address }) =>
-    d.egressPolicy!.entries.some(
-      entry => isPortAllowed(entry, port) && isAddressAllowed(address, entry.cidr)
-    )
-  );
-
-  if (!isAllowed) {
-    throw new ServiceError(
-      badRequestError({
-        code: EGRESS_POLICY_BLOCKED_CODE,
-        message: EGRESS_POLICY_BLOCKED_MESSAGE
-      })
-    );
+  for (let { address } of addresses) {
+    assertAddressAllowedByEgressPolicy({ address, port, egressPolicy: d.egressPolicy });
   }
 };

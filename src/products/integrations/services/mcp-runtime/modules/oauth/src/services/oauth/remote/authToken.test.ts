@@ -91,6 +91,7 @@ let createToken = (overrides: Record<string, unknown> = {}) => ({
   idToken: null,
   scope: null,
   errors: [],
+  authAttempts: [],
   ...overrides
 });
 
@@ -273,6 +274,60 @@ describe('remoteAuthTokenService', () => {
         errorDisabledAt: null
       })
     });
+  });
+
+  it('refreshes under the egress policy of the connection instance', async () => {
+    let token = createToken();
+    let egressPolicy = { entries: [{ cidr: '198.51.100.10/32' }] };
+    dbMock.remoteOAuthConnectionAuthToken.findFirstOrThrow.mockResolvedValue(token);
+    dbMock.remoteOAuthConnectionAuthToken.update.mockResolvedValue(token);
+    oauthUtilsMock.refreshAccessToken.mockResolvedValue({
+      ok: true,
+      response: { access_token: 'new-access-token', token_type: 'Bearer' }
+    });
+
+    await remoteAuthTokenService.useAuthToken({
+      tenant,
+      remoteOAuthConnectionAuthTokenOid: 4n,
+      serverAuthConfig: authConfig,
+      serverInstanceConfiguration: { enclaveId: 'enclave_test', egressPolicy } as any
+    });
+
+    expect(oauthUtilsMock.refreshAccessToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        egress: expect.objectContaining({ enclaveId: 'enclave_test', egressPolicy })
+      })
+    );
+  });
+
+  it('falls back to the authorizing instance policy when refreshed outside a connection', async () => {
+    let egressPolicy = { entries: [{ cidr: '198.51.100.10/32' }] };
+    let token = createToken({
+      authAttempts: [
+        {
+          serverOAuthSetup: {
+            serverInstanceConfiguration: { enclaveId: 'enclave_authorized', egressPolicy }
+          }
+        }
+      ]
+    });
+    dbMock.remoteOAuthConnectionAuthToken.findFirstOrThrow.mockResolvedValue(token);
+    dbMock.remoteOAuthConnectionAuthToken.update.mockResolvedValue(token);
+    oauthUtilsMock.refreshAccessToken.mockResolvedValue({
+      ok: true,
+      response: { access_token: 'new-access-token', token_type: 'Bearer' }
+    });
+
+    await remoteAuthTokenService.useAuthToken({
+      tenant,
+      remoteOAuthConnectionAuthTokenOid: 4n
+    });
+
+    expect(oauthUtilsMock.refreshAccessToken).toHaveBeenCalledWith(
+      expect.objectContaining({
+        egress: expect.objectContaining({ enclaveId: 'enclave_authorized', egressPolicy })
+      })
+    );
   });
 
   it('serializes concurrent refreshes and reuses the refreshed token', async () => {

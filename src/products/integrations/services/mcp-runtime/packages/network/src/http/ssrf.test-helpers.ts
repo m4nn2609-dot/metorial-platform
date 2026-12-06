@@ -57,12 +57,16 @@ export let mockFetch = () => {
   };
 };
 
-export let mockBunDns = (addresses: string[]) => {
+export let mockBunDns = (addresses: string[] | Record<string, string[]>) => {
   let restore: (() => void) | undefined;
 
   beforeEach(() => {
     restore = undefined;
-    let lookupMock = vi.fn().mockResolvedValue(addresses.map(address => ({ address })));
+    let lookupMock = vi.fn().mockImplementation(async (hostname: string) =>
+      (Array.isArray(addresses) ? addresses : (addresses[hostname] ?? [])).map(address => ({
+        address
+      }))
+    );
     let g = globalThis as any;
 
     if (g.Bun?.dns?.lookup) {

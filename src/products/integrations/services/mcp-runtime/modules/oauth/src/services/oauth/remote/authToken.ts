@@ -7,6 +7,7 @@ import type {
   RemoteOAuthConnection,
   RemoteOAuthConnectionAuthToken,
   ServerAuthConfig,
+  ServerInstanceConfiguration,
   Tenant
 } from '@mtsrc/mcp-runtime-db';
 import { db } from '@mtsrc/mcp-runtime-db';
@@ -53,6 +54,7 @@ let refreshToken = async (d: {
   connection: RemoteOAuthConnection & { config: RemoteOAuthConfig };
   DANGEROUS_secretData: SecretOAuthToken;
   serverConnectionId?: string;
+  serverInstanceConfiguration?: ServerInstanceConfiguration | null;
 }) => {
   // We start with the old token, but we replace this value later
   let token = d.token;
@@ -90,7 +92,10 @@ let refreshToken = async (d: {
     refreshToken: DANGEROUS_secretData.refreshToken,
     config: d.connection.config.config,
     tokenEndpointAuthMethod: DANGEROUS_unencryptedCredentials.tokenEndpointAuthMethod,
-    egress: createEgressContext({ tenant: d.tenant })
+    egress: createEgressContext({
+      tenant: d.tenant,
+      serverInstanceConfiguration: d.serverInstanceConfiguration
+    })
   });
 
   if (!res.ok) {
@@ -237,13 +242,22 @@ class remoteAuthTokenServiceImpl {
     remoteOAuthConnectionAuthTokenOid: bigint;
     serverAuthConfig?: ServerAuthConfig;
     serverConnectionId?: string;
+    serverInstanceConfiguration?: ServerInstanceConfiguration | null;
   }) {
     let getToken = async () =>
       await db.remoteOAuthConnectionAuthToken.findFirstOrThrow({
         where: { oid: d.remoteOAuthConnectionAuthTokenOid, tenantOid: d.tenant.oid },
         include: {
           connection: { include: { config: true } },
-          errors: { orderBy: { createdAt: 'desc' }, take: 1 }
+          errors: { orderBy: { createdAt: 'desc' }, take: 1 },
+          authAttempts: {
+            where: { status: 'completed' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            include: {
+              serverOAuthSetup: { include: { serverInstanceConfiguration: true } }
+            }
+          }
         }
       });
 
@@ -326,7 +340,11 @@ class remoteAuthTokenServiceImpl {
           tenant: d.tenant,
           DANGEROUS_secretData,
           serverAuthConfig: d.serverAuthConfig,
-          serverConnectionId: d.serverConnectionId
+          serverConnectionId: d.serverConnectionId,
+          // Refreshes outside a connection are held to the policy the token was authorized under
+          serverInstanceConfiguration:
+            d.serverInstanceConfiguration ??
+            token.authAttempts[0]?.serverOAuthSetup?.serverInstanceConfiguration
         });
 
         DANGEROUS_secretData = refreshRes.DANGEROUS_secretData;

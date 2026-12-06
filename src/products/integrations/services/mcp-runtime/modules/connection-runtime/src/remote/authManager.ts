@@ -2,6 +2,7 @@ import type {
   ServerAuthConfig,
   ServerConfig,
   ServerConnection,
+  ServerInstanceConfiguration,
   Tenant
 } from '@mtsrc/mcp-runtime-db';
 import { secretService } from '@mtsrc/mcp-runtime-module-secrets';
@@ -31,6 +32,7 @@ export class RemoteConnectionAuthManager {
     readonly connection: ServerConnection & {
       serverConfig: ServerConfig;
       serverAuthConfig: ServerAuthConfig | null;
+      serverInstanceConfiguration: ServerInstanceConfiguration | null;
     }
   ) {}
 
@@ -93,7 +95,8 @@ export class RemoteConnectionAuthManager {
           let res = await serverAuthTokenService.useAuthToken({
             tenant: this.tenant,
             authConfig: this.connection.serverAuthConfig!,
-            serverConnectionId: this.connection.id
+            serverConnectionId: this.connection.id,
+            serverInstanceConfiguration: this.connection.serverInstanceConfiguration
           });
 
           if (res.didRefresh) {

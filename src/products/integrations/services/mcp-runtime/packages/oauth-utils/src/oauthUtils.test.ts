@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-let { axiosPost, createRegistration } = vi.hoisted(() => ({
+let { assertUrlAllowed, axiosPost, createRegistration } = vi.hoisted(() => ({
+  assertUrlAllowed: vi.fn(),
   axiosPost: vi.fn(),
   createRegistration: vi.fn()
 }));
@@ -26,9 +27,10 @@ vi.mock('@mtsrc/mcp-runtime-db', () => ({
 vi.mock('@mtsrc/mcp-runtime-network', async importOriginal => ({
   ...(await importOriginal<object>()),
   getAxiosEgressOptions: () => ({}),
-  assertUrlAllowedByEgressPolicy: vi.fn()
+  assertUrlAllowedByEgressPolicy: assertUrlAllowed
 }));
 
+import { badRequestError, ServiceError } from '@lowerdeck/error';
 import { OAuthUtils } from './oauthUtils';
 
 let config = {
@@ -98,6 +100,35 @@ describe('OAuthUtils.refreshAccessToken', () => {
     expect(JSON.stringify(result)).not.toContain('secret-value');
     expect(JSON.stringify(result)).not.toContain('private.test');
     expect(axiosPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not send credentials to a token endpoint outside the egress policy', async () => {
+    let egressPolicy = { entries: [{ cidr: '198.51.100.10/32' }] };
+    assertUrlAllowed.mockRejectedValue(
+      new ServiceError(
+        badRequestError({
+          code: 'egress_policy_blocked',
+          message:
+            'Metorial Magic Network: Remote URL is not allowed by the connection egress policy'
+        })
+      )
+    );
+
+    let result = await OAuthUtils.refreshAccessToken({
+      tokenEndpoint: config.token_endpoint,
+      clientId: 'client-id',
+      clientSecret: 'client-secret',
+      refreshToken: 'refresh-token',
+      config,
+      egress: { tenantId: 'tenant', egressPolicy }
+    });
+
+    expect(assertUrlAllowed).toHaveBeenCalledWith({
+      url: config.token_endpoint,
+      egressPolicy
+    });
+    expect(result).toMatchObject({ ok: false, error: { status: 400, isTransient: false } });
+    expect(axiosPost).not.toHaveBeenCalled();
   });
 });
 
