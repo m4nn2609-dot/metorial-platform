@@ -531,6 +531,13 @@
     "by": "agent",
     "at": "2026-12-05"
   },
+  "astorias/kimi-k3.1-pro-uncensored:non-zdr": {
+    "decision": "exclude",
+    "category": "fine-tune",
+    "reason": "Astorias' non-zero-retention serving of its uncensored/abliterated Kimi K3.1 Pro build, tuned to remove refusals from Moonshot's open weights (vendor listing and Brutal AI guide: 'abliterated Kimi' based on Kimi K3.1 Pro); a weight-modified fine-tune, not the moonshot/kimi-k3.1-pro checkpoint, and the index has no entry for the variant.",
+    "by": "agent",
+    "at": "2026-12-06"
+  },
   "baidu/ernie-light-dt-1.0-intl": {
     "decision": "defer",
     "until": "2026-12-12",
